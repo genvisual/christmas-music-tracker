@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Explore the share of Christmas music in Spotify’s national and global Top Songs charts.">
+  <meta name="theme-color" content="#eef3ec">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M3 19h18M5 15l4-4 4 2 6-7' fill='none' stroke='%23722832' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <title>Christmas Music Tracker</title>
+  <link rel="stylesheet" href="./styles.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body id="top">
+  <a class="skip" href="#explore">Skip to explorer</a>
+  <header class="masthead">
+    <div class="shell masthead-inner">
+      <a class="brand" href="#top"><svg viewBox="0 0 24 24" width="21" height="21" aria-hidden="true"><path d="M3 19h18M5 15l4-4 4 2 6-7" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><circle cx="19" cy="6" r="1.6" fill="currentColor"/></svg><span>Christmas Music Tracker</span></a>
+      <nav aria-label="Page"><a href="#explore">Explorer</a><a href="#about">About</a></nav>
+    </div>
+  </header>
+  <main class="shell">
+    <section class="intro" aria-labelledby="page-title">
+      <div>
+        <h1 id="page-title">Christmas listening trends</h1>
+        <p>Compare the share of Christmas music in Spotify’s national and global Top Songs charts.</p>
+      </div>
+      <p class="updated"><span id="updated">Loading data snapshot…</span><span id="latest-chart"></span></p>
+    </section>
+
+    <div id="boot-error" class="notice error" role="alert" hidden>
+      <span id="boot-message"></span>
+      <button id="retry-manifest" class="button" type="button">Retry</button>
+    </div>
+
+    <section id="explore" aria-labelledby="chart-title">
+      <form class="filters panel" id="filters" aria-label="Chart filters">
+        <div class="filter-field" id="country-field"></div>
+        <div class="filter-field" id="season-field"></div>
+        <div class="filter-field">
+          <span id="frequency-label">Frequency</span>
+          <div id="frequency" class="segments" role="group" aria-labelledby="frequency-label">
+            <button type="button" data-field="frequency" data-value="daily" aria-pressed="true" disabled>Daily</button>
+            <button type="button" data-field="frequency" data-value="weekly" aria-pressed="false" disabled>Weekly</button>
+          </div>
+        </div>
+        <div class="filter-field">
+          <span id="chart-label">Chart</span>
+          <div id="chart-depth" class="segments" role="group" aria-labelledby="chart-label">
+            <button type="button" data-field="chart" data-value="50" aria-pressed="false" disabled>Top 50</button>
+            <button type="button" data-field="chart" data-value="200" aria-pressed="true" disabled>Top 200</button>
+          </div>
+        </div>
+        <div class="filter-field metric-field">
+          <span id="metric-label">Metric</span>
+          <div id="metric" class="segments" role="group" aria-labelledby="metric-label">
+            <button type="button" data-field="metric" data-value="streams" aria-pressed="true" disabled>Share of streams</button>
+            <button type="button" data-field="metric" data-value="tracks" aria-pressed="false" disabled>Share of tracks</button>
+          </div>
+        </div>
+      </form>
+
+      <article class="panel trend">
+        <div class="section-head trend-head">
+          <div>
+            <h2 id="chart-title">Christmas music share</h2>
+            <p id="chart-subtitle" class="secondary">Daily Top 200 · Share of streams</p>
+          </div>
+          <div class="actions">
+            <button id="copy-link" class="button" type="button" disabled><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M10 13a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1.5 1.5M14 11a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1.5-1.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>Copy link</button>
+            <button id="download" class="button primary" type="button" disabled><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M12 4v11m-4-4 4 4 4-4M5 16v4h14v-4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>Download CSV</button>
+          </div>
+        </div>
+        <div id="plot" class="plot">
+          <p id="loading" class="plot-state" role="status">Loading chart data…</p>
+          <div id="tooltip" class="tooltip" hidden></div>
+        </div>
+        <div class="chart-meta">
+          <div id="legend" class="legend" aria-label="Chart legend"></div>
+          <p id="chart-coverage" class="secondary" aria-live="polite"></p>
+        </div>
+        <div id="series-error" class="notice error" role="alert" hidden>
+          <span id="series-message"></span><button id="retry-series" class="button" type="button">Retry</button>
+        </div>
+        <output id="copy-message" class="sr-only" aria-live="polite"></output>
+      </article>
+    </section>
+
+    <section class="breakdown" aria-labelledby="breakdown-title">
+      <div class="section-head breakdown-head">
+        <div>
+          <h2 id="breakdown-title">Chart breakdown</h2>
+          <p id="breakdown-subtitle" class="secondary">Choose a date in the chart or below.</p>
+        </div>
+        <div class="breakdown-controls">
+          <label id="breakdown-season-field" for="breakdown-season" class="filter-field" hidden>Breakdown season<select id="breakdown-season"></select></label>
+          <label for="breakdown-date" class="filter-field"><span id="breakdown-date-label">Chart date</span><select id="breakdown-date" disabled></select></label>
+        </div>
+      </div>
+      <div id="donuts" class="donut-grid" aria-live="polite"></div>
+    </section>
+
+    <section class="rankings panel" aria-labelledby="rankings-title">
+      <h2 id="rankings-title">Top 10 countries by Christmas music share</h2>
+      <p id="rankings-subtitle" class="secondary"></p>
+      <p class="secondary">All countries with data for the selected date. Global is excluded.</p>
+      <ol id="rankings-bars" class="rankings-bars"></ol>
+      <p id="rankings-status" class="secondary" role="status"></p>
+      <button id="retry-rankings" class="button" type="button" hidden>Retry ranking</button>
+    </section>
+
+    <div class="methodology panel method-grid">
+      <section id="about" aria-labelledby="about-title">
+        <h2 id="about-title">About</h2>
+        <p>Christmas Music Tracker is an independent, noncommercial study of seasonal music consumption. Spotify does not sponsor, endorse, or operate this project. The published shares are calculated by the project.</p>
+      </section>
+      <section id="methodology" aria-labelledby="methodology-title">
+        <h2 id="methodology-title">Methodology</h2>
+        <p>Christmas music includes recordings with a Christmas theme or an established association with Christmas. Classification draws on multilingual title matching, editorial review, and evidence of recurring seasonal listening. New Year-only music and unclassified recordings remain in the denominator.</p>
+        <p>Track share is the fraction of observed chart positions classified as Christmas. Stream share uses streams within the selected chart. Top 50 uses original positions 1–50. Global is a separate chart. Original Weekly charts are placed by their end date.</p>
+        <p>The explorer covers Oct 15–Jan 15. Partial charts are flagged. Shares require at least 90% of positions and all of the first ten. Stream shares also require counts for every observed position. Gaps indicate missing observations or unavailable shares. The CSV retains the calculated precision.</p>
+      </section>
+      <section id="data-sources" aria-labelledby="sources-title">
+        <h2 id="sources-title">Data Sources</h2>
+        <p>Daily archive by gonzalopezgil, <a href="https://www.kaggle.com/datasets/gonzalopezgil/spotify-charts-daily-updated">Spotify Charts Daily Updated</a>. Its publisher lists <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>.</p>
+        <p>Weekly archive by Güncel Gürsel Artıktay, <a href="https://doi.org/10.5281/zenodo.23645386">National music charts on YouTube and Spotify</a>, version 1.0.1. The record lists <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> for data and documentation and notes that redistribution of chart listings is subject to the source platforms’ terms.</p>
+        <p>Selected Daily and Weekly observations use the official <a href="https://charts.spotify.com/">Spotify Charts</a> export. We use the charts as inputs to our recording classification and share calculations.</p>
+      </section>
+    </div>
+  </main>
+  <footer class="shell footer"><a href="#top">Back to top</a></footer>
+</body>
+</html>

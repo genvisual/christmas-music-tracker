@@ -1,0 +1,497 @@
+import { chartDates, createLoader, createRankingLoader, dateName, defaultCountry, isValue, marketCoverage, metricField, monthDay,
+  percentage, population, precisePercentage, publicSliceColumns, readState, regionName, seasonDay, seasonName,
+  selectionCsv, stateParams, toObject } from "./data.js"
+import { colorFor, dashStyles, drawChart, svgNode } from "./chart.js"
+
+const el = id => document.getElementById(id)
+const manifestUrl = new URL("./data/manifest.json", window.location.href)
+const loadSeries = createLoader(manifestUrl)
+const loadRanking = createRankingLoader(manifestUrl)
+const toggles = [...document.querySelectorAll(".segments button")]
+const plot = el("plot")
+let manifest, catalog, state, chart, selectedDate
+let data = new Map()
+let failures = []
+let generation = 0
+let rankingGeneration = 0
+let lines = []
+let starting = false
+let rendered = false
+
+function make(tag, text, className) {
+  const element = document.createElement(tag)
+  if (text != null) element.textContent = text
+  if (className) element.className = className
+  return element
+}
+
+function writeUrl() {
+  const next = new URL(location.href)
+  next.search = stateParams(state)
+  if (next.href !== location.href) history.replaceState(null, "", next)
+}
+
+const bounds = () => manifest.default_season_days
+const publicView = () => manifest.schema_version === 2
+const currentCutoff = () => `top${state.chart}`
+const frequencyName = () => state.frequency === "weekly" ? "Weekly" : "Daily"
+const metricName = () => state.metric === "tracks" ? "Share of tracks" : "Share of streams"
+
+function multiPicker(field, title, key, options, label, searchable) {
+  const caption = make("span", title)
+  const box = make("details", null, "picker")
+  const button = make("summary")
+  button.id = `${key}-picker`
+  button.setAttribute("aria-label", title)
+  const value = make("span", null, "picker-value")
+  const panel = make("div", null, "picker-popover")
+  const search = searchable ? make("input") : null
+  const reset = searchable ? make("button", "Reset to Global", "picker-reset") : null
+  if (search) {
+    search.type = "search"
+    search.placeholder = "Search countries"
+    search.setAttribute("aria-label", "Search countries")
+    panel.append(search)
+  }
+  const list = make("div", null, "picker-options")
+  list.setAttribute("aria-label", title)
+  list.setAttribute("role", "group")
+  const empty = make("p", "No countries found.", "picker-empty")
+  empty.hidden = true
+  const rows = options.map(option => {
+    const name = label(option)
+    const row = make("label")
+    const check = make("input")
+    check.type = "checkbox"
+    const hint = make("span", null, "picker-hint")
+    row.append(check, make("span", name), hint)
+    list.append(row)
+    return { row, check, hint, option, name }
+  })
+  for (const { option, check } of rows) {
+    check.addEventListener("change", () => {
+      const chosen = new Set(state[key])
+      if (check.checked) chosen.add(option)
+      else chosen.delete(option)
+      state[key] = options.filter(item => chosen.has(item))
+      if (key === "seasons" && !state.seasons.includes(state.breakdown)) {
+        state.breakdown = state.seasons[0]
+        state.date = null
+      }
+      syncFilters()
+      update()
+    })
+  }
+  search?.addEventListener("input", () => {
+    const query = search.value.trim().toLowerCase()
+    let visible = 0
+    for (const { row, option, name } of rows) {
+      row.hidden = !`${name} ${option}`.toLowerCase().includes(query)
+      if (!row.hidden) visible++
+    }
+    empty.hidden = visible !== 0
+  })
+  box.addEventListener("toggle", () => {
+    if (!box.open) return
+    for (const other of document.querySelectorAll(".picker[open]")) if (other !== box) other.open = false
+    search?.focus()
+  })
+  box.addEventListener("keydown", event => {
+    if (event.key === "Escape") {
+      box.open = false
+      button.focus()
+    }
+  })
+  panel.append(list, empty)
+  if (reset) {
+    reset.type = "button"
+    reset.textContent = `Reset to ${label(defaultCountry(catalog))}`
+    reset.addEventListener("click", () => {
+      state.countries = [defaultCountry(catalog)]
+      search.value = ""
+      search.dispatchEvent(new Event("input"))
+      box.open = false
+      button.focus()
+      syncFilters()
+      update()
+    })
+    panel.append(reset)
+  }
+  button.append(value)
+  box.append(button, panel)
+  field.replaceChildren(caption, box)
+  return () => {
+    const chosen = state[key]
+    if (reset) reset.disabled = chosen.length === 1 && chosen[0] === defaultCountry(catalog)
+    value.textContent = chosen.length === 1 ? label(chosen[0]) : `${chosen.length} selected`
+    button.setAttribute("aria-label", `${title}: ${value.textContent}`)
+    for (const { check, option, hint } of rows) {
+      check.checked = chosen.includes(option)
+      check.disabled = check.checked && chosen.length === 1
+      hint.textContent = searchable ? marketCoverage(manifest, state.frequency, option, state.seasons) : ""
+      hint.hidden = !hint.textContent
+    }
+  }
+}
+
+let pickCountries, pickSeasons
+function syncFilters() {
+  for (const button of toggles) {
+    button.disabled = false
+    button.setAttribute("aria-pressed", String(state[button.dataset.field]) === button.dataset.value)
+  }
+  pickCountries()
+  pickSeasons()
+}
+
+function materialize() {
+  const [first, last] = bounds()
+  const valueKey = metricField(state.metric)
+  const result = []
+  for (const country of state.countries) {
+    const bySeason = new Map()
+    for (const row of data.get(country) || []) {
+      if (!state.seasons.includes(row.season) || row.season_day < first || row.season_day > last) continue
+      const metrics = toObject(manifest.slice_columns, row[currentCutoff()])
+      const entry = {
+        day: row.season_day, season: row.season, start: row.period_start, end: row.period_end, source: row.source,
+        value: metrics[valueKey], partial: metrics.chart_status !== "complete", metrics,
+      }
+      if (!bySeason.has(row.season)) bySeason.set(row.season, [])
+      bySeason.get(row.season).push(entry)
+    }
+    state.seasons.forEach((season, index) => {
+      result.push({
+        country, season, color: colorFor(country, catalog), dash: dashStyles[index],
+        label: `${regionName(country)} · ${seasonName(season)}`, points: bySeason.get(season) || [],
+      })
+    })
+  }
+  return result
+}
+
+function fillLegend() {
+  const legend = el("legend")
+  legend.replaceChildren()
+  for (const line of lines) {
+    const available = line.points.some(point => isValue(point.value))
+    const entry = make("span", null, `legend-entry${available ? "" : " legend-unavailable"}`)
+    const swatch = svgNode("svg", { width: 25, height: 12, viewBox: "0 0 25 12", class: "legend-svg", "aria-hidden": "true" })
+    swatch.append(svgNode("line", { x1: 1, x2: 24, y1: 6, y2: 6, stroke: line.color,
+      "stroke-width": 2.4, "stroke-linecap": "round", "stroke-dasharray": line.dash }))
+    const text = line.label + (available ? "" : " · No data")
+    entry.append(swatch, make("span", text))
+    legend.append(entry)
+  }
+  const points = lines.flatMap(line => line.points)
+  const valued = points.filter(point => isValue(point.value))
+  const last = points.reduce((date, point) => point.end > date ? point.end : date, "")
+  const expected = lines.reduce((sum, line) => sum + chartDates(line.season, state.frequency, bounds()).length, 0)
+  const details = [`${valued.length.toLocaleString("en")} of ${expected.toLocaleString("en")} chart periods have values`]
+  el("latest-chart").textContent = `Latest chart ${last ? dateName(last) : "—"}`
+  const partial = points.filter(point => point.partial).length
+  if (partial) details.push(`${partial} partial chart${partial === 1 ? "" : "s"}`)
+  const missingStreams = state.metric === "streams" && points.filter(point => point.metrics.stream_status !== "complete").length
+  if (missingStreams) details.push(`${missingStreams} with incomplete stream counts`)
+  el("chart-coverage").textContent = details.join(" · ")
+  el("loading").textContent = "No data for this selection"
+  el("loading").hidden = valued.length > 0
+  el("download").disabled = !points.length
+}
+
+function chooseDate(day) {
+  const dates = availableDates()
+  if (!dates.length) return
+  const best = dates.reduce((winner, candidate) =>
+    Math.abs(seasonDay(state.breakdown, candidate) - day) < Math.abs(seasonDay(state.breakdown, winner) - day)
+      ? candidate : winner, dates[0])
+  state.date = best
+  renderBreakdown()
+  return seasonDay(state.breakdown, best)
+}
+
+function availableDates() {
+  return chartDates(state.breakdown, state.frequency, bounds())
+}
+
+function renderPlot() {
+  const day = selectedDate ? seasonDay(state.breakdown, selectedDate) : null
+  chart = drawChart(plot, el("tooltip"), lines, bounds(), state.frequency, day, chooseDate)
+  chart.setSelected(day, state.breakdown)
+}
+
+function metricDetail(metrics) {
+  if (state.metric === "streams") return `${metrics.total_streams.toLocaleString("en")} streams`
+  return `${metrics.tracks.toLocaleString("en")} chart positions`
+}
+
+function breakdownPie(country, point) {
+  const card = make("article", null, "panel donut-card")
+  card.dataset.region = country
+  const heading = make("div", null, "donut-head")
+  heading.append(make("h3", regionName(country)))
+  const content = make("div", null, "donut-content")
+  const figure = make("div", null, "donut-figure")
+  const graphic = svgNode("svg", { viewBox: "0 0 104 104", "aria-hidden": "true" })
+  const valid = isValue(point?.value)
+  const color = colorFor(country, catalog)
+  const remainderColor = valid ? "#dce6de" : "#e4ebe4"
+  graphic.append(svgNode("circle", { cx: 52, cy: 52, r: 43, fill: "none", stroke: remainderColor, "stroke-width": 12 }))
+  if (valid && point.value > 0) {
+    graphic.append(svgNode("circle", {
+      cx: 52, cy: 52, r: 43, fill: "none", stroke: color, "stroke-width": 12, pathLength: 100,
+      "stroke-dasharray": `${100 * point.value} 100`, transform: "rotate(-90 52 52)",
+    }))
+  }
+  const center = make("strong", valid ? percentage(point.value) : "—")
+  if (valid) center.title = precisePercentage(point.value)
+  figure.append(graphic, center)
+  const info = make("div", null, "donut-legend")
+  if (valid) {
+    for (const [label, value, fill] of [["Christmas music", point.value, color], ["Other music", 1 - point.value, remainderColor]]) {
+      const row = make("div", null, "pie-stat")
+      const dot = make("i")
+      dot.style.background = fill
+      dot.setAttribute("aria-hidden", "true")
+      row.append(dot, make("span", label), make("b", percentage(value)))
+      info.append(row)
+    }
+    if (!publicView()) heading.append(make("span", metricDetail(point.metrics)))
+  } else {
+    card.classList.add("missing")
+    const reason = failures.includes(country) ? "Series could not be loaded" : point ? (
+      state.metric === "streams" && point.metrics.stream_status !== "complete" ? "Stream counts unavailable" : "Chart coverage is insufficient for a share"
+    ) : "No chart on this date"
+    info.append(make("strong", "No data"), make("p", reason, "missing-text"))
+  }
+  if (point?.partial) {
+    const note = publicView() ? "Partial chart" : `Partial chart · ${point.metrics.tracks}/${state.chart} positions`
+    info.append(make("p", note, "donut-note"))
+  }
+  if (!publicView() && point?.metrics.unknown_tracks > 0) {
+    info.append(make("p", `${point.metrics.unknown_tracks} positions with undetermined classification`, "donut-note"))
+  }
+  content.append(figure, info)
+  card.append(heading, content)
+  return card
+}
+
+async function renderRanking() {
+  const token = ++rankingGeneration
+  const list = el("rankings-bars")
+  const status = el("rankings-status")
+  const retry = el("retry-rankings")
+  list.replaceChildren()
+  retry.hidden = true
+  status.textContent = selectedDate ? "Loading country ranking…" : "No data for this selection"
+  if (!selectedDate) return
+  try {
+    const rows = await loadRanking(manifest, state, selectedDate)
+    if (token !== rankingGeneration) return
+    status.textContent = rows.length ? "" : "No countries have comparable data for this selection."
+    for (const [region, share, partial] of rows) {
+      const row = make("li", null, "ranking-row")
+      const name = make("span", regionName(region), "ranking-country")
+      if (partial) name.append(make("small", "Partial chart", "ranking-partial"))
+      const track = make("span", null, "ranking-track")
+      track.setAttribute("aria-hidden", "true")
+      const bar = make("span", null, "ranking-fill")
+      bar.style.inlineSize = `${100 * share}%`
+      track.append(bar)
+      const value = make("strong", percentage(share), "ranking-share")
+      value.title = precisePercentage(share)
+      row.append(name, track, value)
+      list.append(row)
+    }
+  } catch {
+    if (token !== rankingGeneration) return
+    status.textContent = "The country ranking could not be loaded."
+    retry.hidden = false
+  }
+}
+
+function renderBreakdown() {
+  const season = el("breakdown-season")
+  season.replaceChildren(...state.seasons.map(year => new Option(seasonName(year), year)))
+  season.value = String(state.breakdown)
+  el("breakdown-season-field").hidden = state.seasons.length === 1
+  const dates = availableDates()
+  const candidates = lines.filter(line => line.season === state.breakdown).flatMap(line => line.points)
+  if (!dates.includes(state.date)) state.date = null
+  const latest = (points) => points.reduce((last, point) => point.end > last ? point.end : last, "")
+  selectedDate = state.date || latest(candidates) || null
+  const select = el("breakdown-date")
+  const dateOptions = dates.map(day => new Option(dateName(day), day))
+  if (!selectedDate) dateOptions.unshift(new Option("Select a date", ""))
+  select.replaceChildren(...dateOptions)
+  select.value = selectedDate || ""
+  select.disabled = !dates.length
+  el("breakdown-date-label").textContent = state.frequency === "daily" ? "Chart date" : "Week ending"
+  const sample = candidates.find(point => point.end === selectedDate)
+  const dateText = selectedDate ? state.frequency === "weekly" && sample
+    ? `${monthDay(sample.start)} – ${dateName(selectedDate)}`
+    : dateName(selectedDate) : "No observed dates"
+  el("breakdown-subtitle").textContent = `${dateText} · ${metricName()}`
+  el("rankings-subtitle").textContent = `${dateText} · ${frequencyName()} Top ${state.chart} · ${metricName()}`
+  const rows = state.countries.map(country => ({
+    country,
+    point: lines.find(line => line.country === country && line.season === state.breakdown)?.points.find(point => point.end === selectedDate),
+  }))
+  rows.sort((a, b) => (b.point?.value ?? -1) - (a.point?.value ?? -1) || regionName(a.country).localeCompare(regionName(b.country)))
+  el("donuts").replaceChildren(...rows.map(({ country, point }) => breakdownPie(country, point)))
+  renderRanking()
+  renderPlotSelection()
+  writeUrl()
+}
+
+function renderPlotSelection() {
+  if (chart) chart.setSelected(selectedDate ? seasonDay(state.breakdown, selectedDate) : null, state.breakdown)
+}
+
+async function update() {
+  const token = ++generation
+  ++rankingGeneration
+  const { countries, frequency } = state
+  rendered = false
+  el("loading").textContent = "Loading chart data…"
+  el("loading").hidden = false
+  el("tooltip").hidden = true
+  plot.querySelector("svg")?.remove()
+  chart = null
+  el("legend").replaceChildren()
+  el("chart-coverage").textContent = ""
+  el("latest-chart").textContent = ""
+  el("donuts").replaceChildren()
+  el("rankings-bars").replaceChildren()
+  el("rankings-subtitle").textContent = ""
+  el("rankings-status").textContent = "Loading country ranking…"
+  el("retry-rankings").hidden = true
+  el("download").disabled = true
+  el("breakdown-date").disabled = true
+  el("series-error").hidden = true
+  el("chart-subtitle").textContent = `${frequencyName()} Top ${state.chart} · ${metricName()}`
+  const loaded = await Promise.allSettled(countries.map(country => loadSeries(manifest, frequency, country)))
+  if (token !== generation) return
+  data = new Map()
+  failures = []
+  loaded.forEach((result, index) => {
+    const country = countries[index]
+    if (result.status === "fulfilled") data.set(country, result.value)
+    else failures.push(country)
+  })
+  el("series-error").hidden = failures.length === 0
+  el("series-message").textContent = failures.length
+    ? `Chart data could not be loaded for ${failures.map(regionName).join(", ")}.` : ""
+  lines = materialize()
+  fillLegend()
+  renderBreakdown()
+  renderPlot()
+  rendered = true
+}
+
+async function start() {
+  if (starting) return
+  starting = true
+  el("boot-error").hidden = true
+  try {
+    const response = await fetch(manifestUrl)
+    if (!response.ok) throw new Error(`HTTP ${response.status}`)
+    const index = await response.json()
+    if (![1, 2].includes(index.schema_version) || !index.seasons?.length
+        || !Array.isArray(index.chart_columns) || !Array.isArray(index.slice_columns) || !index.series) {
+      throw new Error("Unrecognised data format")
+    }
+    if (index.schema_version === 2 && (index.slice_columns.length !== publicSliceColumns.length
+        || index.slice_columns.some((column, i) => column !== publicSliceColumns[i]))) {
+      throw new Error("Unrecognised public chart fields")
+    }
+    manifest = index
+    catalog = population(manifest)
+    if (!catalog.regions.length) throw new Error("No chart series in manifest")
+    state = readState(new URLSearchParams(location.search), catalog)
+    pickCountries = multiPicker(el("country-field"), "Country", "countries", catalog.regions, regionName, true)
+    pickSeasons = multiPicker(el("season-field"), "Season", "seasons", catalog.seasons, seasonName, false)
+    el("updated").textContent = `Data updated ${dateName(manifest.as_of)}`
+    el("copy-link").disabled = false
+    syncFilters()
+    await update()
+  } catch (error) {
+    el("boot-message").textContent = `Data snapshot could not be opened. ${error.message}.`
+    el("boot-error").hidden = false
+    el("updated").textContent = "Data snapshot unavailable"
+    el("rankings-status").textContent = "Data snapshot unavailable"
+    el("loading").textContent = "Chart data unavailable"
+    el("loading").hidden = false
+  } finally {
+    starting = false
+  }
+}
+
+function downloadCsv() {
+  const url = URL.createObjectURL(new Blob(["\uFEFF", selectionCsv(lines, state, manifest)], { type: "text/csv;charset=utf-8" }))
+  const link = make("a")
+  link.href = url
+  link.download = `christmas-music-${state.frequency}-top${state.chart}-${state.metric}.csv`
+  document.body.append(link)
+  link.click()
+  link.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
+for (const button of toggles) {
+  button.addEventListener("click", () => {
+    const { field, value } = button.dataset
+    const next = field === "chart" ? Number(value) : value
+    if (state[field] === next) return
+    state[field] = next
+    syncFilters()
+    update()
+  })
+}
+el("breakdown-season").addEventListener("change", event => {
+  state.breakdown = Number(event.target.value)
+  state.date = null
+  if (rendered) renderBreakdown()
+})
+el("breakdown-date").addEventListener("change", event => {
+  state.date = event.target.value || null
+  renderBreakdown()
+})
+el("download").addEventListener("click", downloadCsv)
+el("retry-rankings").addEventListener("click", renderRanking)
+el("copy-link").addEventListener("click", async () => {
+  writeUrl()
+  const button = el("copy-link")
+  const label = button.lastChild
+  try {
+    await navigator.clipboard.writeText(location.href)
+    label.textContent = "Link copied"
+    el("copy-message").textContent = "Chart link copied"
+    setTimeout(() => { label.textContent = "Copy link" }, 1800)
+  } catch {
+    window.prompt("Copy this chart link", location.href)
+  }
+})
+el("retry-manifest").addEventListener("click", start)
+el("retry-series").addEventListener("click", update)
+el("filters").addEventListener("submit", event => event.preventDefault())
+document.addEventListener("click", event => {
+  if (!event.target.closest(".picker")) {
+    for (const picker of document.querySelectorAll(".picker[open]")) picker.open = false
+  }
+})
+window.addEventListener("popstate", () => {
+  if (!catalog) return
+  state = readState(new URLSearchParams(location.search), catalog)
+  syncFilters()
+  update()
+})
+let previousWidth = 0
+new ResizeObserver(() => {
+  if (rendered && plot.clientWidth !== previousWidth) {
+    previousWidth = plot.clientWidth
+    renderPlot()
+  }
+}).observe(plot)
+
+start()

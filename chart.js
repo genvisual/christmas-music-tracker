@@ -22,7 +22,7 @@ export function colorFor(country, catalog) {
   return `hsl(${(catalog.regions.indexOf(country) * 137.508 + 93) % 360} 63% 36%)`
 }
 
-export function drawChart(plot, tooltip, lines, bounds, frequency, selectedDay, onSelect) {
+export function drawChart(plot, tooltip, lines, bounds, frequency, selectedDay, onSelect, musicName) {
   plot.querySelector("svg")?.remove()
   tooltip.hidden = true
   const width = Math.max(230, plot.clientWidth)
@@ -32,7 +32,7 @@ export function drawChart(plot, tooltip, lines, bounds, frequency, selectedDay, 
   const [first, last] = bounds
   const x = day => frame.left + (frame.right - frame.left) * (day - first) / (last - first)
   const y = value => frame.bottom - (frame.bottom - frame.top) * value
-  const svg = svgNode("svg", { viewBox: `0 0 ${width} ${height}`, role: "group", "aria-label": "Christmas music share by calendar date" })
+  const svg = svgNode("svg", { viewBox: `0 0 ${width} ${height}`, role: "group", "aria-label": `${musicName} share by calendar date` })
   const hasValues = lines.some(line => line.points.some(point => isValue(point.value)))
 
   for (const tick of [0, .25, .5, .75, 1]) {

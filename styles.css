@@ -12,6 +12,8 @@
   --accent: #355a49;
   --focus: #47705c;
   --soft-green: #e9f0e9;
+  --new-year: #af7933;
+  --ranking-christmas: #55744c;
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
@@ -54,6 +56,8 @@ h1, h2 { color: var(--heading); }
   z-index: 3;
 }
 .filter-field { display: flex; flex-direction: column; gap: 6px; color: var(--text); min-width: 0; font-size: .875rem; font-weight: 650; }
+.music-toggle { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; min-height: 32px; justify-self: start; font-size: .875rem; font-weight: 650; cursor: pointer; }
+.music-toggle input { inline-size: 17px; block-size: 17px; margin: 0; accent-color: var(--accent); }
 select, .picker summary, .picker input[type="search"] {
   min-width: 0;
   width: 100%;
@@ -166,8 +170,13 @@ select:disabled, button:disabled { cursor: default; opacity: .55; }
 .ranking-row { display: grid; grid-template-columns: minmax(7rem, 12rem) minmax(0, 1fr) 4.5rem; gap: 12px; align-items: center; }
 .ranking-country { overflow-wrap: anywhere; }
 .ranking-partial { display: block; color: var(--muted); font-size: .72rem; }
-.ranking-track { height: 12px; overflow: hidden; border-radius: 3px; background: #edf2eb; }
-.ranking-fill { height: 100%; display: block; background: #55744c; }
+.ranking-track { display: flex; height: 12px; overflow: hidden; border-radius: 3px; background: #edf2eb; }
+.ranking-fill { height: 100%; flex: none; background: var(--ranking-christmas); }
+.ranking-new-year { background: var(--new-year); }
+.ranking-legend { display: flex; flex-wrap: wrap; gap: 6px 15px; }
+.ranking-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.ranking-legend span::before { content: ""; inline-size: 9px; block-size: 9px; border-radius: 2px; background: var(--ranking-christmas); }
+.ranking-legend span + span::before { background: var(--new-year); }
 .ranking-share { text-align: right; font-variant-numeric: tabular-nums; }
 .rankings .button { margin-top: 7px; }
 .method-grid { display: grid; grid-template-columns: 1fr 1.55fr 1.3fr; gap: 24px; }
@@ -194,6 +203,7 @@ select:disabled, button:disabled { cursor: default; opacity: .55; }
   .filters { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px 10px; padding: 13px; margin-bottom: 12px; }
   .filters .picker summary, .picker-reset { min-height: 44px; }
   .segments button { min-height: 44px; }
+  .music-toggle { min-height: 44px; }
   .metric-field { grid-column: 1 / -1; }
   #season-field .picker-popover { left: auto; right: 0; }
   .section-head { flex-wrap: wrap; gap: 10px; }

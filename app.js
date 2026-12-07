@@ -1,6 +1,6 @@
-import { chartDates, createLoader, createRankingLoader, dateName, defaultCountry, isValue, marketCoverage, metricField, monthDay,
-  percentage, population, precisePercentage, publicSliceColumns, readState, regionName, seasonDay, seasonName,
-  selectionCsv, stateParams, toObject } from "./data.js"
+import { chartDates, combinedShare, createLoader, createRankingLoader, dateName, defaultCountry, isValue, marketCoverage,
+  metricField, monthDay, newYearColumns, newYearField, percentage, population, precisePercentage, publicSliceColumns,
+  readState, regionName, seasonDay, seasonName, selectedShare, selectionCsv, stateParams, toObject } from "./data.js"
 import { colorFor, dashStyles, drawChart, svgNode } from "./chart.js"
 
 const el = id => document.getElementById(id)
@@ -8,6 +8,7 @@ const manifestUrl = new URL("./data/manifest.json", window.location.href)
 const loadSeries = createLoader(manifestUrl)
 const loadRanking = createRankingLoader(manifestUrl)
 const toggles = [...document.querySelectorAll(".segments button")]
+const newYearToggle = el("include-new-year")
 const plot = el("plot")
 let manifest, catalog, state, chart, selectedDate
 let data = new Map()
@@ -32,10 +33,11 @@ function writeUrl() {
 }
 
 const bounds = () => manifest.default_season_days
-const publicView = () => manifest.schema_version === 2
+const publicView = () => manifest.schema_version !== 1
 const currentCutoff = () => `top${state.chart}`
 const frequencyName = () => state.frequency === "weekly" ? "Weekly" : "Daily"
 const metricName = () => state.metric === "tracks" ? "Share of tracks" : "Share of streams"
+const musicName = () => state.includeNewYear ? "Christmas and New Year music" : "Christmas music"
 
 function multiPicker(field, title, key, options, label, searchable) {
   const caption = make("span", title)
@@ -140,13 +142,15 @@ function syncFilters() {
     button.disabled = false
     button.setAttribute("aria-pressed", String(state[button.dataset.field]) === button.dataset.value)
   }
+  newYearToggle.disabled = manifest.schema_version === 2
+  if (newYearToggle.disabled) state.includeNewYear = false
+  newYearToggle.checked = state.includeNewYear
   pickCountries()
   pickSeasons()
 }
 
 function materialize() {
   const [first, last] = bounds()
-  const valueKey = metricField(state.metric)
   const result = []
   for (const country of state.countries) {
     const bySeason = new Map()
@@ -155,7 +159,7 @@ function materialize() {
       const metrics = toObject(manifest.slice_columns, row[currentCutoff()])
       const entry = {
         day: row.season_day, season: row.season, start: row.period_start, end: row.period_end, source: row.source,
-        value: metrics[valueKey], partial: metrics.chart_status !== "complete", metrics,
+        value: selectedShare(metrics, state), partial: metrics.chart_status !== "complete", metrics,
       }
       if (!bySeason.has(row.season)) bySeason.set(row.season, [])
       bySeason.get(row.season).push(entry)
@@ -216,7 +220,7 @@ function availableDates() {
 
 function renderPlot() {
   const day = selectedDate ? seasonDay(state.breakdown, selectedDate) : null
-  chart = drawChart(plot, el("tooltip"), lines, bounds(), state.frequency, day, chooseDate)
+  chart = drawChart(plot, el("tooltip"), lines, bounds(), state.frequency, day, chooseDate, musicName())
   chart.setSelected(day, state.breakdown)
 }
 
@@ -237,23 +241,35 @@ function breakdownPie(country, point) {
   const color = colorFor(country, catalog)
   const remainderColor = valid ? "#dce6de" : "#e4ebe4"
   graphic.append(svgNode("circle", { cx: 52, cy: 52, r: 43, fill: "none", stroke: remainderColor, "stroke-width": 12 }))
-  if (valid && point.value > 0) {
-    graphic.append(svgNode("circle", {
-      cx: 52, cy: 52, r: 43, fill: "none", stroke: color, "stroke-width": 12, pathLength: 100,
-      "stroke-dasharray": `${100 * point.value} 100`, transform: "rotate(-90 52 52)",
-    }))
-  }
   const center = make("strong", valid ? percentage(point.value) : "—")
   if (valid) center.title = precisePercentage(point.value)
   figure.append(graphic, center)
   const info = make("div", null, "donut-legend")
   if (valid) {
-    for (const [label, value, fill] of [["Christmas music", point.value, color], ["Other music", 1 - point.value, remainderColor]]) {
+    const christmas = point.metrics[metricField(state.metric)]
+    const segments = [["Christmas music", christmas, color]]
+    if (state.includeNewYear) {
+      segments.push(["New Year music", point.metrics[newYearField(state.metric)], "var(--new-year)"])
+    }
+    let offset = 0
+    for (const [, share, fill] of segments) {
+      if (share > 0) {
+        graphic.append(svgNode("circle", {
+          cx: 52, cy: 52, r: 43, fill: "none", stroke: fill, "stroke-width": 12, pathLength: 100,
+          "stroke-dasharray": `${100 * share} 100`, "stroke-dashoffset": -100 * offset, transform: "rotate(-90 52 52)",
+        }))
+      }
+      offset += share
+    }
+    segments.push(["Other music", 1 - point.value, remainderColor])
+    for (const [label, value, fill] of segments) {
       const row = make("div", null, "pie-stat")
       const dot = make("i")
       dot.style.background = fill
       dot.setAttribute("aria-hidden", "true")
-      row.append(dot, make("span", label), make("b", percentage(value)))
+      const amount = make("b", percentage(value))
+      amount.title = precisePercentage(value)
+      row.append(dot, make("span", label), amount)
       info.append(row)
     }
     if (!publicView()) heading.append(make("span", metricDetail(point.metrics)))
@@ -289,17 +305,26 @@ async function renderRanking() {
     const rows = await loadRanking(manifest, state, selectedDate)
     if (token !== rankingGeneration) return
     status.textContent = rows.length ? "" : "No countries have comparable data for this selection."
-    for (const [region, share, partial] of rows) {
+    for (const [region, christmas, partial, newYear] of rows) {
       const row = make("li", null, "ranking-row")
       const name = make("span", regionName(region), "ranking-country")
       if (partial) name.append(make("small", "Partial chart", "ranking-partial"))
       const track = make("span", null, "ranking-track")
       track.setAttribute("aria-hidden", "true")
-      const bar = make("span", null, "ranking-fill")
-      bar.style.inlineSize = `${100 * share}%`
-      track.append(bar)
+      const christmasBar = make("span", null, "ranking-fill")
+      christmasBar.style.inlineSize = `${100 * christmas}%`
+      track.append(christmasBar)
+      if (state.includeNewYear) {
+        const newYearBar = make("span", null, "ranking-fill ranking-new-year")
+        newYearBar.style.inlineSize = `${100 * newYear}%`
+        track.append(newYearBar)
+      }
+      const share = state.includeNewYear ? combinedShare(christmas, newYear) : christmas
       const value = make("strong", percentage(share), "ranking-share")
-      value.title = precisePercentage(share)
+      value.title = state.includeNewYear
+        ? `${precisePercentage(share)} total · Christmas ${precisePercentage(christmas)} · New Year ${precisePercentage(newYear)}`
+        : precisePercentage(share)
+      if (state.includeNewYear) value.setAttribute("aria-label", value.title)
       row.append(name, track, value)
       list.append(row)
     }
@@ -369,6 +394,9 @@ async function update() {
   el("download").disabled = true
   el("breakdown-date").disabled = true
   el("series-error").hidden = true
+  el("chart-title").textContent = `${musicName()} share`
+  el("rankings-title").textContent = `Top 10 countries by ${musicName()} share`
+  el("ranking-music-legend").hidden = !state.includeNewYear
   el("chart-subtitle").textContent = `${frequencyName()} Top ${state.chart} · ${metricName()}`
   const loaded = await Promise.allSettled(countries.map(country => loadSeries(manifest, frequency, country)))
   if (token !== generation) return
@@ -397,12 +425,13 @@ async function start() {
     const response = await fetch(manifestUrl)
     if (!response.ok) throw new Error(`HTTP ${response.status}`)
     const index = await response.json()
-    if (![1, 2].includes(index.schema_version) || !index.seasons?.length
+    if (![1, 2, 3].includes(index.schema_version) || !index.seasons?.length
         || !Array.isArray(index.chart_columns) || !Array.isArray(index.slice_columns) || !index.series) {
       throw new Error("Unrecognised data format")
     }
-    if (index.schema_version === 2 && (index.slice_columns.length !== publicSliceColumns.length
-        || index.slice_columns.some((column, i) => column !== publicSliceColumns[i]))) {
+    const columns = index.schema_version === 3 ? [...publicSliceColumns, ...newYearColumns] : publicSliceColumns
+    if (index.schema_version !== 1 && (index.slice_columns.length !== columns.length
+        || index.slice_columns.some((column, i) => column !== columns[i]))) {
       throw new Error("Unrecognised public chart fields")
     }
     manifest = index
@@ -431,7 +460,8 @@ function downloadCsv() {
   const url = URL.createObjectURL(new Blob(["\uFEFF", selectionCsv(lines, state, manifest)], { type: "text/csv;charset=utf-8" }))
   const link = make("a")
   link.href = url
-  link.download = `christmas-music-${state.frequency}-top${state.chart}-${state.metric}.csv`
+  const suffix = state.includeNewYear ? "-with-new-year" : ""
+  link.download = `christmas-music-${state.frequency}-top${state.chart}-${state.metric}${suffix}.csv`
   document.body.append(link)
   link.click()
   link.remove()
@@ -448,6 +478,10 @@ for (const button of toggles) {
     update()
   })
 }
+newYearToggle.addEventListener("change", () => {
+  state.includeNewYear = newYearToggle.checked
+  update()
+})
 el("breakdown-season").addEventListener("change", event => {
   state.breakdown = Number(event.target.value)
   state.date = null

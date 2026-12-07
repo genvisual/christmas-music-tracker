@@ -8,6 +8,7 @@ const precisePercents = new Intl.NumberFormat("en", { style: "percent", maximumF
 export const publicSliceColumns = Object.freeze([
   "christmas_track_share", "christmas_stream_share", "chart_status", "stream_status",
 ])
+export const newYearColumns = Object.freeze(["new_year_track_share", "new_year_stream_share"])
 
 export const regionName = code => code === "global" ? "Global" : regionLabels.of(code.toUpperCase())
 export const seasonName = season => `${season}/${String(season + 1).slice(-2)}`
@@ -18,6 +19,18 @@ export const precisePercentage = value => precisePercents.format(value)
 export const metricField = metric => metric === "tracks" ? "christmas_track_share" : "christmas_stream_share"
 export const isValue = value => typeof value === "number" && Number.isFinite(value)
 export const toObject = (columns, values) => Object.fromEntries(columns.map((key, index) => [key, values[index]]))
+
+export const newYearField = metric => metric === "tracks" ? newYearColumns[0] : newYearColumns[1]
+
+export function combinedShare(christmas, newYear) {
+  if (!isValue(christmas) || !isValue(newYear)) return null
+  return Math.min(1, Math.round((christmas + newYear) * 1e6) / 1e6)
+}
+
+export function selectedShare(metrics, { metric, includeNewYear }) {
+  const christmas = metrics[metricField(metric)]
+  return includeNewYear ? combinedShare(christmas, metrics[newYearField(metric)]) : christmas
+}
 
 export function seasonDay(season, iso) {
   const time = Date.parse(iso + "T00:00:00Z")
@@ -69,6 +82,7 @@ export function readState(params, catalog) {
     frequency: params.get("frequency") === "weekly" ? "weekly" : "daily",
     chart: params.get("chart") === "200" ? 200 : 50,
     metric: params.get("metric") === "streams" ? "streams" : "tracks",
+    includeNewYear: params.get("new-year") === "1",
     breakdown: seasons.includes(season) ? season : seasons[0],
     date: date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : null,
   }
@@ -80,6 +94,7 @@ export function stateParams(state) {
     chart: state.chart, metric: state.metric, breakdown: state.breakdown,
   })
   if (state.date) params.set("date", state.date)
+  if (state.includeNewYear) params.set("new-year", "1")
   return params
 }
 
@@ -103,14 +118,17 @@ export function csvLine(fields) {
 }
 
 export function selectionCsv(lines, state, manifest) {
-  const columns = manifest.schema_version === 2 ? publicSliceColumns : manifest.slice_columns
+  const scoped = manifest.schema_version !== 2
+  const columns = manifest.schema_version === 3 ? [...publicSliceColumns, ...newYearColumns]
+    : manifest.schema_version === 2 ? publicSliceColumns : manifest.slice_columns
+  const scope = state.includeNewYear ? "christmas_and_new_year" : "christmas"
   const names = ["region", "country", "season", "frequency", "cutoff", "metric", "period_start",
-    "period_end", "season_day", "source", "selected_share", ...columns]
+    "period_end", "season_day", "source", ...(scoped ? ["music_scope"] : []), "selected_share", ...columns]
   const csv = [csvLine(names)]
   for (const line of lines) {
     for (const point of line.points) {
       csv.push(csvLine([line.country, regionName(line.country), seasonName(line.season), state.frequency,
-        state.chart, state.metric, point.start, point.end, point.day, point.source, point.value,
+        state.chart, state.metric, point.start, point.end, point.day, point.source, ...(scoped ? [scope] : []), point.value,
         ...columns.map(name => point.metrics[name])]))
     }
   }
@@ -152,7 +170,7 @@ export function createLoader(manifestUrl, fetcher = fetch) {
 export function createRankingLoader(manifestUrl, fetcher = fetch) {
   const load = seriesCache(fetcher)
   return async (manifest, state, date) => {
-    const { frequency, breakdown, chart, metric } = state
+    const { frequency, breakdown, chart, metric, includeNewYear } = state
     const path = manifest.rankings?.[frequency]?.[breakdown]
     if (!path || !date) return []
     const dates = await load(new URL(path, manifestUrl), data => {
@@ -161,6 +179,6 @@ export function createRankingLoader(manifestUrl, fetcher = fetch) {
       }
       return data.dates
     })
-    return dates[date]?.[`${chart}-${metric}`] || []
+    return dates[date]?.[`${chart}-${metric}${includeNewYear ? "-combined" : ""}`] || []
   }
 }

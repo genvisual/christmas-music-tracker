@@ -57,6 +57,10 @@
             <button type="button" data-field="metric" data-value="tracks" aria-pressed="false" disabled>Share of tracks</button>
           </div>
         </div>
+        <label class="music-toggle" for="include-new-year">
+          <input id="include-new-year" type="checkbox" disabled>
+          <span>Include New Year-only songs</span>
+        </label>
       </form>
 
       <article class="panel trend">
@@ -103,6 +107,9 @@
       <h2 id="rankings-title">Top 10 countries by Christmas music share</h2>
       <p id="rankings-subtitle" class="secondary"></p>
       <p class="secondary">All countries with data for the selected date. Global is excluded.</p>
+      <p id="ranking-music-legend" class="ranking-legend secondary" hidden>
+        <span>Christmas music</span><span>New Year music</span>
+      </p>
       <ol id="rankings-bars" class="rankings-bars"></ol>
       <p id="rankings-status" class="secondary" role="status"></p>
       <button id="retry-rankings" class="button" type="button" hidden>Retry ranking</button>
@@ -115,8 +122,8 @@
       </section>
       <section id="methodology" aria-labelledby="methodology-title">
         <h2 id="methodology-title">Methodology</h2>
-        <p>Christmas music includes recordings with a Christmas theme or an established association with Christmas. Classification draws on multilingual title matching, editorial review, and evidence of recurring seasonal listening. New Year-only music and unclassified recordings remain in the denominator.</p>
-        <p>Track share is the fraction of observed chart positions classified as Christmas. Stream share uses streams within the selected chart. Top 50 uses original positions 1–50. Global is a separate chart. Original Weekly charts are placed by their end date.</p>
+        <p>Christmas music includes recordings with a Christmas theme or an established association with Christmas. Classification draws on multilingual title matching, editorial review, and evidence of recurring seasonal listening. The optional New Year mode adds recordings classified exclusively as New Year music. All observed chart positions remain in the denominator.</p>
+        <p>Track share uses observed positions and stream share uses streams within the selected chart. Top 50 uses original positions 1–50. Global is a separate chart. Original Weekly charts are placed by their end date.</p>
         <p>The explorer covers Oct 15–Jan 15. Partial charts are flagged. Shares require at least 90% of positions and all of the first ten. Stream shares also require counts for every observed position. Gaps indicate missing observations or unavailable shares. The CSV retains the calculated precision.</p>
       </section>
       <section id="data-sources" aria-labelledby="sources-title">

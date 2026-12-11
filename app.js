@@ -1,6 +1,6 @@
 import { chartDates, combinedShare, createLoader, createRankingLoader, dateName, defaultCountry, isValue, marketCoverage,
   metricField, monthDay, newYearColumns, newYearField, percentage, population, precisePercentage, publicSliceColumns,
-  readState, regionName, seasonDay, seasonName, selectedShare, selectionCsv, stateParams, toObject } from "./data.js"
+  rankingPercentage, readState, regionName, seasonDay, seasonName, selectedShare, selectionCsv, stateParams, toObject } from "./data.js"
 import { colorFor, dashStyles, drawChart, svgNode } from "./chart.js"
 
 const el = id => document.getElementById(id)
@@ -320,7 +320,7 @@ async function renderRanking() {
         track.append(newYearBar)
       }
       const share = state.includeNewYear ? combinedShare(christmas, newYear) : christmas
-      const value = make("strong", percentage(share), "ranking-share")
+      const value = make("strong", rankingPercentage(share), "ranking-share")
       value.title = state.includeNewYear
         ? `${precisePercentage(share)} total · Christmas ${precisePercentage(christmas)} · New Year ${precisePercentage(newYear)}`
         : precisePercentage(share)

@@ -3,6 +3,9 @@ const dateFormatter = new Intl.DateTimeFormat("en", { month: "short", day: "nume
 const shortDate = new Intl.DateTimeFormat("en", { month: "short", day: "numeric", timeZone: "UTC" })
 const regionLabels = new Intl.DisplayNames(["en"], { type: "region" })
 const percents = new Intl.NumberFormat("en", { style: "percent", maximumFractionDigits: 1 })
+const rankingPercents = new Intl.NumberFormat("en", {
+  style: "percent", minimumFractionDigits: 1, maximumFractionDigits: 1,
+})
 const precisePercents = new Intl.NumberFormat("en", { style: "percent", maximumFractionDigits: 4 })
 
 export const publicSliceColumns = Object.freeze([
@@ -15,6 +18,7 @@ export const seasonName = season => `${season}/${String(season + 1).slice(-2)}`
 export const dateName = iso => dateFormatter.format(new Date(iso + "T00:00:00Z"))
 export const monthDay = iso => shortDate.format(new Date(iso + "T00:00:00Z"))
 export const percentage = value => value > 0 && value < 0.001 ? "<0.1%" : percents.format(value)
+export const rankingPercentage = value => rankingPercents.format(value)
 export const precisePercentage = value => precisePercents.format(value)
 export const metricField = metric => metric === "tracks" ? "christmas_track_share" : "christmas_stream_share"
 export const isValue = value => typeof value === "number" && Number.isFinite(value)

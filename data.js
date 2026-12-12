@@ -1,25 +1,51 @@
+import { kazakhMonths, kazakhRegions, locale, message } from "./i18n.js"
+
 const dayMs = 86_400_000
-const dateFormatter = new Intl.DateTimeFormat("en", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" })
-const shortDate = new Intl.DateTimeFormat("en", { month: "short", day: "numeric", timeZone: "UTC" })
-const regionLabels = new Intl.DisplayNames(["en"], { type: "region" })
-const percents = new Intl.NumberFormat("en", { style: "percent", maximumFractionDigits: 1 })
-const rankingPercents = new Intl.NumberFormat("en", {
-  style: "percent", minimumFractionDigits: 1, maximumFractionDigits: 1,
-})
-const precisePercents = new Intl.NumberFormat("en", { style: "percent", maximumFractionDigits: 4 })
+const formatters = new Map()
+
+function formats(language = locale) {
+  if (!formatters.has(language)) {
+    const date = { month: "short", day: "numeric", timeZone: "UTC" }
+    const regions = new Intl.DisplayNames(language, { type: "region" })
+    const shortDate = new Intl.DateTimeFormat(language, date).format
+    const kazakhFallback = language === "kk" &&
+      (regions.of("DE") !== "Германия" || !shortDate(new Date(Date.UTC(2026, 11, 15))).includes("жел."))
+    const numberLocale = kazakhFallback ? "ru" : language
+    const kazakhDate = (day, includeYear) =>
+      `${includeYear ? `${day.getUTCFullYear()}\u202fж. ` : ""}${day.getUTCDate()} ${kazakhMonths[day.getUTCMonth()]}`
+    const percent = (minimumFractionDigits, maximumFractionDigits) => {
+      const format = new Intl.NumberFormat(numberLocale, {
+        style: "percent", minimumFractionDigits, maximumFractionDigits,
+      }).format
+      return kazakhFallback ? value => format(value).replace(/\s+(?=%$)/, "") : format
+    }
+    formatters.set(language, {
+      date: kazakhFallback ? day => kazakhDate(day, true) : new Intl.DateTimeFormat(language, { ...date, year: "numeric" }).format,
+      shortDate: kazakhFallback ? day => kazakhDate(day, false) : shortDate,
+      region: kazakhFallback ? code => kazakhRegions[code] ?? code : code => regions.of(code),
+      number: new Intl.NumberFormat(numberLocale).format,
+      percent: percent(0, 1),
+      ranking: percent(1, 1),
+      precise: percent(0, 4),
+    })
+  }
+  return formatters.get(language)
+}
 
 export const publicSliceColumns = Object.freeze([
   "christmas_track_share", "christmas_stream_share", "chart_status", "stream_status",
 ])
 export const newYearColumns = Object.freeze(["new_year_track_share", "new_year_stream_share"])
 
-export const regionName = code => code === "global" ? "Global" : regionLabels.of(code.toUpperCase())
+const englishRegionName = code => code === "global" ? "Global" : formats("en").region(code.toUpperCase())
+export const regionName = code => code === "global" ? message("global") : formats().region(code.toUpperCase())
 export const seasonName = season => `${season}/${String(season + 1).slice(-2)}`
-export const dateName = iso => dateFormatter.format(new Date(iso + "T00:00:00Z"))
-export const monthDay = iso => shortDate.format(new Date(iso + "T00:00:00Z"))
-export const percentage = value => value > 0 && value < 0.001 ? "<0.1%" : percents.format(value)
-export const rankingPercentage = value => rankingPercents.format(value)
-export const precisePercentage = value => precisePercents.format(value)
+export const dateName = iso => formats().date(new Date(iso + "T00:00:00Z"))
+export const monthDay = iso => formats().shortDate(new Date(iso + "T00:00:00Z"))
+export const numberName = value => formats().number(value)
+export const percentage = value => value > 0 && value < 0.001 ? `<${formats().percent(.001)}` : formats().percent(value)
+export const rankingPercentage = value => formats().ranking(value)
+export const precisePercentage = value => formats().precise(value)
 export const metricField = metric => metric === "tracks" ? "christmas_track_share" : "christmas_stream_share"
 export const isValue = value => typeof value === "number" && Number.isFinite(value)
 export const toObject = (columns, values) => Object.fromEntries(columns.map((key, index) => [key, values[index]]))
@@ -56,7 +82,7 @@ export function chartDates(season, frequency, bounds) {
 
 export function population(manifest) {
   const regions = [...new Set(Object.values(manifest.series).flatMap(Object.keys))]
-  regions.sort((a, b) => a === "global" ? -1 : b === "global" ? 1 : regionName(a).localeCompare(regionName(b), "en"))
+  regions.sort((a, b) => a === "global" ? -1 : b === "global" ? 1 : englishRegionName(a).localeCompare(englishRegionName(b), "en"))
   return { regions, seasons: [...manifest.seasons].sort((a, b) => b - a) }
 }
 
@@ -64,11 +90,11 @@ export const defaultCountry = catalog => catalog.regions.includes("global") ? "g
 
 export function marketCoverage(manifest, frequency, country, seasons) {
   const series = manifest.series[frequency]?.[country]
-  if (!series) return "No series"
+  if (!series) return message("noSeries")
   const observed = series.main_seasons
   if (!observed) return ""
-  if (!observed.length) return "No Oct–Jan data"
-  return seasons.some(season => observed.includes(season)) ? "" : `Latest ${seasonName(Math.max(...observed))}`
+  if (!observed.length) return message("outsideSeason")
+  return seasons.some(season => observed.includes(season)) ? "" : message("latestSeason", { season: seasonName(Math.max(...observed)) })
 }
 
 export function readState(params, catalog) {
@@ -131,7 +157,7 @@ export function selectionCsv(lines, state, manifest) {
   const csv = [csvLine(names)]
   for (const line of lines) {
     for (const point of line.points) {
-      csv.push(csvLine([line.country, regionName(line.country), seasonName(line.season), state.frequency,
+      csv.push(csvLine([line.country, englishRegionName(line.country), seasonName(line.season), state.frequency,
         state.chart, state.metric, point.start, point.end, point.day, point.source, ...(scoped ? [scope] : []), point.value,
         ...columns.map(name => point.metrics[name])]))
     }

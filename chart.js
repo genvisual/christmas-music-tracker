@@ -1,4 +1,5 @@
 import { dateName, isValue, isoDay, monthDay, precisePercentage, segments } from "./data.js"
+import { message } from "./i18n.js"
 
 const ns = "http://www.w3.org/2000/svg"
 export function svgNode(name, attributes, content) {
@@ -22,7 +23,7 @@ export function colorFor(country, catalog) {
   return `hsl(${(catalog.regions.indexOf(country) * 137.508 + 93) % 360} 63% 36%)`
 }
 
-export function drawChart(plot, tooltip, lines, bounds, frequency, selectedDay, onSelect, musicName) {
+export function drawChart(plot, tooltip, lines, bounds, frequency, selectedDay, onSelect, title) {
   plot.querySelector("svg")?.remove()
   tooltip.hidden = true
   const width = Math.max(230, plot.clientWidth)
@@ -32,22 +33,22 @@ export function drawChart(plot, tooltip, lines, bounds, frequency, selectedDay, 
   const [first, last] = bounds
   const x = day => frame.left + (frame.right - frame.left) * (day - first) / (last - first)
   const y = value => frame.bottom - (frame.bottom - frame.top) * value
-  const svg = svgNode("svg", { viewBox: `0 0 ${width} ${height}`, role: "group", "aria-label": `${musicName} share by calendar date` })
+  const svg = svgNode("svg", { viewBox: `0 0 ${width} ${height}`, role: "group", "aria-label": message("chartByDate", { title }) })
   const hasValues = lines.some(line => line.points.some(point => isValue(point.value)))
 
   for (const tick of [0, .25, .5, .75, 1]) {
     const position = y(tick)
     svg.append(svgNode("line", { x1: frame.left, x2: frame.right, y1: position, y2: position, class: tick ? "grid-line" : "axis-line" }))
-    svg.append(svgNode("text", { x: frame.left - 9, y: position + 4, "text-anchor": "end", class: "axis-label" }, `${tick * 100}%`))
+    svg.append(svgNode("text", { x: frame.left - 9, y: position + 4, "text-anchor": "end", class: "axis-label" }, precisePercentage(tick)))
   }
   svg.append(svgNode("line", { x1: frame.left, x2: frame.left, y1: frame.top, y2: frame.bottom, class: "axis-line" }))
   const ticks = compact ? [61, 92, 122, 153] : [61, 78, 92, 108, 122, 139, 153]
   for (const day of ticks) {
     svg.append(svgNode("text", { x: x(day), y: frame.bottom + 22, "text-anchor": "middle", class: "axis-label" }, monthDay(isoDay(2025, day))))
   }
-  for (const [day, label] of [[131, "December 24"], [132, "December 25"], [139, "January 1"]]) {
+  for (const day of [131, 132, 139]) {
     const line = svgNode("line", { x1: x(day), x2: x(day), y1: frame.top, y2: frame.bottom, class: "holiday-line" })
-    line.append(svgNode("title", {}, label))
+    line.append(svgNode("title", {}, monthDay(isoDay(2025, day))))
     svg.append(line)
   }
   for (const line of lines) {
@@ -107,15 +108,15 @@ export function drawChart(plot, tooltip, lines, bounds, frequency, selectedDay, 
       name.style.color = line.color
       const value = document.createElement("span")
       value.className = "tooltip-value"
-      value.textContent = isValue(point.value) ? precisePercentage(point.value) : "No data"
+      value.textContent = isValue(point.value) ? precisePercentage(point.value) : message("noData")
       const period = document.createElement("small")
       period.textContent = point.start === point.end ? dateName(point.end) : `${monthDay(point.start)} – ${dateName(point.end)}`
-      if (point.partial) period.textContent += " · Partial chart"
+      if (point.partial) period.textContent += ` · ${message("partial")}`
       item.append(name, value, period)
       list.append(item)
     }
     const extra = document.createElement("span")
-    extra.textContent = hits.length ? hits.length > 8 ? `+${hits.length - 8} more series` : "" : "No data"
+    extra.textContent = hits.length ? hits.length > 8 ? message("moreSeries", { count: hits.length - 8 }) : "" : message("noData")
     tooltip.replaceChildren(title, list, extra)
     tooltip.hidden = false
     tooltip.style.left = `${Math.max(5, Math.min(x(day) + 12, width - tooltip.offsetWidth - 5))}px`
@@ -133,7 +134,7 @@ export function drawChart(plot, tooltip, lines, bounds, frequency, selectedDay, 
   }
   const hit = svgNode("rect", {
     x: frame.left, y: frame.top, width: frame.right - frame.left, height: frame.bottom - frame.top,
-    class: "plot-hit", tabindex: 0, role: "button", "aria-label": "Select a date on the chart. Use left and right arrow keys to move by chart period.",
+    class: "plot-hit", tabindex: 0, role: "button", "aria-label": message("chartKeyboard"),
   })
   hit.addEventListener("pointermove", event => {
     if (event.pointerType !== "touch") showHover(pointer(event), event.clientY - svg.getBoundingClientRect().top)

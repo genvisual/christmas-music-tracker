@@ -33,9 +33,13 @@ a { color: var(--accent); text-underline-offset: 3px; }
 .masthead-inner { min-height: 66px; display: flex; align-items: center; justify-content: space-between; gap: 20px; }
 .brand { display: inline-flex; align-items: center; gap: 10px; font-weight: 700; color: var(--heading); text-decoration: none; }
 .brand svg { color: #722832; flex: none; }
-nav { display: flex; gap: 26px; }
+nav { display: flex; gap: 26px; margin-inline-start: auto; }
 nav a { color: var(--muted); font-size: .9375rem; text-decoration: none; }
 nav a:hover, nav a:focus-visible { color: var(--accent); text-decoration: underline; }
+.languages { display: flex; align-items: center; gap: 2px; }
+.languages button { min-width: 31px; min-height: 32px; padding: 2px 4px; border: 1px solid transparent; border-radius: 5px; background: transparent; color: var(--muted); font-size: .75rem; font-weight: 650; cursor: pointer; }
+.languages button:hover { background: var(--soft-green); color: var(--accent); }
+.languages button[aria-pressed="true"] { background: var(--soft-green); border-color: var(--control-border); color: var(--accent); }
 .intro { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; padding: 30px 0 20px; }
 h1 { font-size: clamp(2rem, 4.1vw, 3rem); font-weight: 730; letter-spacing: -.045em; line-height: 1.13; }
 .intro p { color: var(--muted); margin-top: 8px; }
@@ -177,7 +181,7 @@ select:disabled, button:disabled { cursor: default; opacity: .55; }
 .ranking-legend span { display: inline-flex; align-items: center; gap: 6px; }
 .ranking-legend span::before { content: ""; inline-size: 9px; block-size: 9px; border-radius: 2px; background: var(--ranking-christmas); }
 .ranking-legend span + span::before { background: var(--new-year); }
-.ranking-share { text-align: right; font-variant-numeric: tabular-nums; }
+.ranking-share { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .rankings .button { margin-top: 7px; }
 .method-grid { display: grid; grid-template-columns: 1fr 1.55fr 1.3fr; gap: 24px; }
 .method-grid h2 { font-size: 1.125rem; }
@@ -190,7 +194,9 @@ select:disabled, button:disabled { cursor: default; opacity: .55; }
 }
 @media (max-width: 640px) {
   .shell { width: calc(100% - 28px); }
-  .masthead-inner { min-height: 56px; gap: 8px; }
+  .masthead-inner { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; padding-block: 10px 5px; }
+  .languages { grid-column: 1 / -1; }
+  .languages button { min-height: 40px; min-width: 36px; }
   .brand { gap: 5px; font-size: .875rem; }
   .brand svg { width: 17px; }
   nav { gap: 10px; }

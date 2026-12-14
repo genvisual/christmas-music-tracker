@@ -2,11 +2,19 @@ import { kazakhMonths, kazakhRegions, locale, message } from "./i18n.js"
 
 const dayMs = 86_400_000
 const formatters = new Map()
+const countryAbbreviations = {
+  en: { us: "US", gb: "UK", ae: "UAE" },
+  ru: { us: "США", gb: "Великобритания", ae: "ОАЭ", za: "ЮАР" },
+  uk: { us: "США", ae: "ОАЕ", za: "ПАР" },
+  kk: { us: "АҚШ", ae: "БАӘ", za: "ОАР", hk: "Сянган" },
+  de: { us: "USA", gb: "UK", ae: "VAE" },
+}
 
 function formats(language = locale) {
   if (!formatters.has(language)) {
     const date = { month: "short", day: "numeric", timeZone: "UTC" }
     const regions = new Intl.DisplayNames(language, { type: "region" })
+    const shortRegions = new Intl.DisplayNames(language, { type: "region", style: "short" })
     const shortDate = new Intl.DateTimeFormat(language, date).format
     const kazakhFallback = language === "kk" &&
       (regions.of("DE") !== "Германия" || !shortDate(new Date(Date.UTC(2026, 11, 15))).includes("жел."))
@@ -23,6 +31,7 @@ function formats(language = locale) {
       date: kazakhFallback ? day => kazakhDate(day, true) : new Intl.DateTimeFormat(language, { ...date, year: "numeric" }).format,
       shortDate: kazakhFallback ? day => kazakhDate(day, false) : shortDate,
       region: kazakhFallback ? code => kazakhRegions[code] ?? code : code => regions.of(code),
+      shortRegion: kazakhFallback ? code => kazakhRegions[code] ?? code : code => shortRegions.of(code),
       number: new Intl.NumberFormat(numberLocale).format,
       percent: percent(0, 1),
       ranking: percent(1, 1),
@@ -38,7 +47,9 @@ export const publicSliceColumns = Object.freeze([
 export const newYearColumns = Object.freeze(["new_year_track_share", "new_year_stream_share"])
 
 const englishRegionName = code => code === "global" ? "Global" : formats("en").region(code.toUpperCase())
-export const regionName = code => code === "global" ? message("global") : formats().region(code.toUpperCase())
+export const regionFullName = code => code === "global" ? message("global") : formats().region(code.toUpperCase())
+export const regionName = code => code === "global" ? message("global")
+  : countryAbbreviations[locale]?.[code] ?? formats().shortRegion(code.toUpperCase())
 export const seasonName = season => `${season}/${String(season + 1).slice(-2)}`
 export const dateName = iso => formats().date(new Date(iso + "T00:00:00Z"))
 export const monthDay = iso => formats().shortDate(new Date(iso + "T00:00:00Z"))

@@ -1,6 +1,7 @@
 import { chartDates, combinedShare, createLoader, createRankingLoader, dateName, defaultCountry, isValue, marketCoverage,
   metricField, monthDay, newYearColumns, newYearField, numberName, percentage, population, precisePercentage, publicSliceColumns,
-  rankingPercentage, readState, regionName, seasonDay, seasonName, selectedShare, selectionCsv, stateParams, toObject } from "./data.js"
+  rankingPercentage, readState, regionFullName, regionName, seasonDay, seasonName, selectedShare, selectionCsv,
+  stateParams, toObject } from "./data.js"
 import { colorFor, dashStyles, drawChart, svgNode } from "./chart.js"
 import { language, locale, message, setLanguage } from "./i18n.js"
 
@@ -89,13 +90,18 @@ function multiPicker(field, title, key, options, label, searchable) {
   empty.hidden = true
   const rows = options.map(option => {
     const name = label(option)
+    const fullName = searchable ? regionFullName(option) : name
     const row = make("label")
     const check = make("input")
     check.type = "checkbox"
+    if (searchable) {
+      check.setAttribute("aria-label", fullName)
+      row.title = fullName
+    }
     const hint = make("span", null, "picker-hint")
-    row.append(check, make("span", name), hint)
+    row.append(check, make("span", name, "picker-name"), hint)
     list.append(row)
-    return { row, check, hint, option, name }
+    return { row, check, hint, option, name, fullName }
   })
   for (const { option, check } of rows) {
     check.addEventListener("change", () => {
@@ -114,8 +120,8 @@ function multiPicker(field, title, key, options, label, searchable) {
   search?.addEventListener("input", () => {
     const query = search.value.trim().toLocaleLowerCase(locale)
     let visible = 0
-    for (const { row, option, name } of rows) {
-      row.hidden = !`${name} ${option}`.toLocaleLowerCase(locale).includes(query)
+    for (const { row, option, name, fullName } of rows) {
+      row.hidden = !`${name} ${fullName} ${option}`.toLocaleLowerCase(locale).includes(query)
       if (!row.hidden) visible++
     }
     empty.hidden = visible !== 0
@@ -153,7 +159,9 @@ function multiPicker(field, title, key, options, label, searchable) {
     const chosen = state[key]
     if (reset) reset.disabled = chosen.length === 1 && chosen[0] === defaultCountry(catalog)
     value.textContent = chosen.length === 1 ? label(chosen[0]) : message("selected", { count: numberName(chosen.length) })
-    button.setAttribute("aria-label", `${title}: ${value.textContent}`)
+    const fullValue = searchable && chosen.length === 1 ? regionFullName(chosen[0]) : value.textContent
+    button.setAttribute("aria-label", `${title}: ${fullValue}`)
+    if (searchable) value.title = fullValue
     for (const { check, option, hint } of rows) {
       check.checked = chosen.includes(option)
       check.disabled = check.checked && chosen.length === 1
@@ -218,6 +226,7 @@ function fillLegend() {
     swatch.append(svgNode("line", { x1: 1, x2: 24, y1: 6, y2: 6, stroke: line.color,
       "stroke-width": 2.4, "stroke-linecap": "round", "stroke-dasharray": line.dash }))
     const text = line.label + (available ? "" : ` · ${message("noData")}`)
+    entry.title = `${regionFullName(line.country)} · ${seasonName(line.season)}`
     entry.append(swatch, make("span", text))
     legend.append(entry)
   }
@@ -267,7 +276,9 @@ function breakdownPie(country, point) {
   const card = make("article", null, "panel donut-card")
   card.dataset.region = country
   const heading = make("div", null, "donut-head")
-  heading.append(make("h3", regionName(country)))
+  const countryName = make("h3", regionName(country))
+  countryName.title = regionFullName(country)
+  heading.append(countryName)
   const content = make("div", null, "donut-content")
   const figure = make("div", null, "donut-figure")
   const graphic = svgNode("svg", { viewBox: "0 0 104 104", "aria-hidden": "true" })
@@ -342,7 +353,10 @@ async function renderRanking() {
     status.textContent = rows.length ? "" : message("noComparable")
     for (const [region, christmas, partial, newYear] of rows) {
       const row = make("li", null, "ranking-row")
-      const name = make("span", regionName(region), "ranking-country")
+      const name = make("span", null, "ranking-country")
+      const countryName = make("span", regionName(region), "ranking-country-name")
+      countryName.title = regionFullName(region)
+      name.append(countryName)
       if (partial) name.append(make("small", message("partial"), "ranking-partial"))
       const track = make("span", null, "ranking-track")
       track.setAttribute("aria-hidden", "true")

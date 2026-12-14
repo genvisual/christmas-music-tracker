@@ -11,6 +11,7 @@ const loadSeries = createLoader(manifestUrl)
 const loadRanking = createRankingLoader(manifestUrl)
 const toggles = [...document.querySelectorAll(".segments button")]
 const languageButtons = [...document.querySelectorAll("[data-language]")]
+const italicMarkets = new Set(["by", "il", "cy"])
 const newYearToggle = el("include-new-year")
 const plot = el("plot")
 let manifest, catalog, state, chart, selectedDate
@@ -99,7 +100,9 @@ function multiPicker(field, title, key, options, label, searchable) {
       row.title = fullName
     }
     const hint = make("span", null, "picker-hint")
-    row.append(check, make("span", name, "picker-name"), hint)
+    const nameLabel = make("span", name, "picker-name")
+    if (searchable && italicMarkets.has(option)) nameLabel.classList.add("italic-market")
+    row.append(check, nameLabel, hint)
     list.append(row)
     return { row, check, hint, option, name, fullName }
   })

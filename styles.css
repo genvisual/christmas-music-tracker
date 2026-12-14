@@ -100,6 +100,7 @@ select:disabled, button:disabled { cursor: default; opacity: .55; }
 .picker-options input { margin: 0; inline-size: 16px; block-size: 16px; flex: none; accent-color: var(--accent); }
 .picker-options input:disabled { opacity: .7; }
 .picker-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.picker-name.italic-market { font-style: italic; }
 .picker-empty { padding: 7px; color: var(--muted); }
 .picker-hint { color: var(--muted); font-size: .75rem; font-weight: 450; margin-left: auto; white-space: nowrap; }
 .picker-reset { width: 100%; min-height: 34px; margin-top: 5px; padding: 4px 6px; text-align: left; color: var(--accent); background: transparent; border: 0; border-top: 1px solid var(--border); font-size: .875rem; font-weight: 650; cursor: pointer; }

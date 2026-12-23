@@ -70,7 +70,7 @@ const messages = {
   copiedLink: ["Link copied", "Ссылка скопирована", "Посилання скопійовано", "Сілтеме көшірілді", "Link kopiert"],
   copyPrompt: ["Copy this chart link", "Скопируйте ссылку на график", "Скопіюйте посилання на графік", "График сілтемесін көшіріңіз", "Diesen Diagrammlink kopieren"],
   download: ["Download CSV", "Скачать CSV", "Завантажити CSV", "CSV жүктеп алу", "CSV herunterladen"],
-  updated: ["Data updated {date}", "Данные обновлены {date}", "Дані оновлено {date}", "Деректер жаңартылған күн · {date}", "Datenstand {date}"],
+  updated: ["Data updated {date}", "Данные обновлены {date}", "Дані оновлено {date}", "Деректер жаңартылған күн · {date}", "Daten aktualisiert am {date}"],
   latest: ["Latest chart {date}", "Последний чарт {date}", "Останній чарт {date}", "Соңғы чарт · {date}", "Letzte Charts vom {date}"],
   coverage: ["Chart periods with data: {value} of {total}", "Периодов с данными: {value} из {total}", "Періодів із даними: {value} з {total}", "Дерегі бар кезеңдер: {total} кезеңнің {value}", "Chartzeiträume mit Daten: {value} von {total}"],
   partialCount: ["Partial charts: {count}", "Неполных чартов: {count}", "Неповних чартів: {count}", "Толық емес чарттар: {count}", "Unvollständige Charts: {count}"],

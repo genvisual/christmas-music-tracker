@@ -38,6 +38,13 @@ function writeUrl() {
   if (next.href !== location.href) history.replaceState(null, "", next)
 }
 
+function renderUpdateDate() {
+  const date = manifest?.data_updated
+  el("updated").textContent = manifest
+    ? message("updated", { date: date ? dateName(date) : "—" })
+    : message("loadingSnapshot")
+}
+
 function applyLanguage(value) {
   setLanguage(value)
   document.documentElement.lang = locale
@@ -56,7 +63,7 @@ function applyLanguage(value) {
     const parts = message(paragraph.dataset.source).split(/\{(\w+)\}/)
     paragraph.replaceChildren(...parts.map((part, index) => index % 2 ? links.get(part) : part))
   }
-  el("updated").textContent = manifest ? message("updated", { date: dateName(manifest.as_of) }) : message("loadingSnapshot")
+  renderUpdateDate()
   el("breakdown-date-label").textContent = message("chartDate")
   el("loading").textContent = message("loadingChart")
 }
@@ -491,7 +498,7 @@ async function start() {
     if (!catalog.regions.length) throw new Error("No chart series in manifest")
     state = readState(new URLSearchParams(location.search), catalog)
     buildPickers()
-    el("updated").textContent = message("updated", { date: dateName(manifest.as_of) })
+    renderUpdateDate()
     el("copy-link").disabled = false
     syncFilters()
     await update()
